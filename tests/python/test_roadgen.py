@@ -2595,3 +2595,108 @@ def test_a_mine_and_a_town_share_their_buildings_and_their_land():
     assert kinds == {"road_edge"}
     t.generate_land(False)
     assert t.tin_surface_ids() == []
+
+
+class _FakeActor:
+    def __init__(self, cls_name, label=None, parent=None):
+        self.cls_name = cls_name
+        self.label = label or cls_name
+        self.parent = parent
+        self.destroyed = False
+
+    def get_class(self):
+        name = self.cls_name
+        return type("Cls", (), {"get_name": staticmethod(lambda: name)})()
+
+    def get_attach_parent_actor(self):
+        return self.parent
+
+    def get_actor_label(self):
+        return self.label
+
+    def get_component_by_class(self, cls):
+        return _FakeSettings()
+
+    def get_components_by_class(self, cls):
+        return []
+
+    def set_actor_rotation(self, *args):
+        pass
+
+    def set_editor_property(self, *args):
+        pass
+
+    def get_editor_property(self, name):
+        return _FakeSettings()
+
+
+class _FakeSettings:
+    def set_editor_property(self, *args):
+        pass
+
+    def set_world_rotation(self, *args):
+        pass
+
+
+def _run_sky_script(monkeypatch, sky, level_actors):
+    """Run the editor script against a fake `unreal` holding *level_actors*;
+    return (the actors left in the level, the ones it spawned)."""
+    import runpy
+    import types
+
+    import roadgen.sky
+
+    spawned, destroyed = [], []
+
+    class Subsystem:
+        def get_all_level_actors(self):
+            return list(level_actors)
+
+        def spawn_actor_from_class(self, cls, *args):
+            actor = _FakeActor(cls.__name__)
+            spawned.append(actor)
+            return actor
+
+        def destroy_actor(self, actor):
+            actor.destroyed = True
+            destroyed.append(actor)
+
+    fake = types.ModuleType("unreal")
+    for name in ("SkyAtmosphere", "ExponentialHeightFog", "DirectionalLight", "SkyLight",
+                 "PostProcessVolume", "DirectionalLightComponent", "SkyLightComponent",
+                 "EditorActorSubsystem"):
+        setattr(fake, name, type(name, (), {}))
+    fake.log_warning = lambda message: None
+    fake.get_editor_subsystem = lambda cls: Subsystem()
+    fake.EditorLoadingAndSavingUtils = types.SimpleNamespace(
+        load_map=lambda level: None, save_current_level=lambda: True)
+    fake.EditorAssetLibrary = types.SimpleNamespace(
+        does_asset_exist=lambda path: True,
+        load_blueprint_class=lambda path: type("BP_Carla_Sky_C", (), {"get_name": staticmethod(lambda: "BP_Carla_Sky_C")}))
+    fake.Vector = fake.Rotator = lambda *a, **k: None
+    fake.ComponentMobility = types.SimpleNamespace(MOVABLE=1)
+    fake.SkyLightSourceType = types.SimpleNamespace(SLS_CAPTURED_SCENE=1)
+    fake.AutoExposureMethod = types.SimpleNamespace(AEM_HISTOGRAM=1)
+    monkeypatch.setitem(sys.modules, "unreal", fake)
+    monkeypatch.setenv("ROADGEN_LEVEL", "/Game/Pkg/Maps/Town/Town")
+    monkeypatch.setenv("ROADGEN_SKY", sky)
+    runpy.run_path(roadgen.sky.EDITOR_SCRIPT)
+    return [a for a in level_actors if not a.destroyed], spawned
+
+
+def test_daylight_over_a_weather_sky_takes_the_rig_out(monkeypatch):
+    rig = _FakeActor("BP_Carla_Sky_C", "BP_Carla_Sky")
+    rig_sun = _FakeActor("DirectionalLight", "RigSun", parent=rig)
+    level = [rig, rig_sun, _FakeActor("StaticMeshActor", "Road")]
+    left, spawned = _run_sky_script(monkeypatch, "daylight", level)
+    assert rig.destroyed and rig_sun.destroyed
+    assert [a.label for a in left] == ["Road"]
+    # The daylight's own sun is a new one, not the rig's.
+    assert "DirectionalLight" in [a.cls_name for a in spawned]
+
+
+def test_daylight_keeps_a_sun_of_the_level_s_own(monkeypatch):
+    sun = _FakeActor("DirectionalLight", "BaseSun")
+    left, spawned = _run_sky_script(monkeypatch, "daylight", [sun])
+    assert left == [sun]
+    assert "DirectionalLight" not in [a.cls_name for a in spawned]

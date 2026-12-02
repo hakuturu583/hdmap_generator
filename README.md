@@ -2068,7 +2068,9 @@ one depends on the CARLA it is run against (the Carla plugin's version):
   position is an argument here instead.
 
 `weather=True`/`False` (`--weather`/`--daylight` on `python -m roadgen sky …`) picks
-one whatever the version. Running it twice changes nothing.
+one whatever the version. Running it twice changes nothing, and switching changes
+the whole sky: daylight over a level that has the weather rig takes the rig out,
+with the sun it hangs off itself, before it lights the level.
 
 ### Traffic lights and signs, which CARLA would otherwise put in the road
 

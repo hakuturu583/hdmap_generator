@@ -13,7 +13,9 @@ Two skies, chosen by the caller (`ROADGEN_SKY`):
 - `daylight`: a plain Unreal daylight for a CARLA whose weather cannot light a level
   by itself (its towns have baked weather sublevels): atmosphere, fog, a physical sun,
   a sky light capturing that sky and an unbound volume with auto exposure. The
-  weather does not move it.
+  weather does not move it. A weather rig an earlier run left in the level is taken
+  out first, with the sun it hangs off itself: CARLA would go on lighting the level
+  through it, beside the daylight.
 """
 
 import os
@@ -28,6 +30,9 @@ SUN_AZIMUTH = float(os.environ.get("ROADGEN_SUN_AZIMUTH", "-50"))
 SUN_LUX = 75000.0
 #: CARLA's weather-driven sky rig.
 RIG = "/Game/Carla/Blueprints/LevelDesign/BP_Carla_Sky"
+#: The rig's actors' class names start with this (the blueprint's class is
+#: `BP_Carla_Sky_C`).
+RIG_NAME = RIG.rsplit("/", 1)[1]
 #: What lights a level besides the rig, and which the weather does not move.
 UNBOUND_LIGHTING = (
     "DirectionalLight",
@@ -90,7 +95,25 @@ def weather_sky():
             light.set_world_rotation(SUN_ROTATION, False, False)
 
 
+def remove_weather_rig():
+    """Take every weather rig out of the level, with the actors attached to it."""
+    rigs = [actor for name, group in by_class.items() if name.startswith(RIG_NAME) for actor in group]
+    if not rigs:
+        return
+    rig_classes = {rig.get_class().get_name() for rig in rigs}
+    for name, group in list(by_class.items()):
+        for actor in list(group):
+            parent = actor.get_attach_parent_actor()
+            if name in rig_classes or (parent is not None and parent.get_class().get_name() in rig_classes):
+                group.remove(actor)
+                say("removed %s (%s), the weather sky the daylight replaces" % (actor.get_actor_label(), name))
+                actors.destroy_actor(actor)
+        if not group:
+            del by_class[name]
+
+
 def daylight_sky():
+    remove_weather_rig()
     # The sky itself: an atmosphere for the sun to light, and fog for depth.
     one(unreal.SkyAtmosphere, "SkyAtmosphere")
     one(unreal.ExponentialHeightFog, "ExponentialHeightFog")
