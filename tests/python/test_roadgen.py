@@ -2273,6 +2273,64 @@ def test_carla_sky_checks_the_checkout_before_running_anything(tmp_path):
         roadgen.carla_sky(str(tmp_path / "not-carla"), "Pkg", "Town", engine=str(engine))
 
 
+def _carla_checkout(root, version):
+    plugin = root / "Unreal" / "CarlaUnreal" / "Plugins" / "Carla"
+    plugin.mkdir(parents=True)
+    (plugin / "Carla.uplugin").write_text(json.dumps({"FileVersion": 3, "VersionName": version}))
+    return root
+
+
+@pytest.mark.parametrize(
+    "version, drives",
+    [("1.0", True), ("1.2.3", True), ("2.0", True), ("0.10.0", False), ("0.9.15", False), ("", False)],
+)
+def test_carla_weather_drives_the_sky_from_carla_1_0(tmp_path, version, drives):
+    assert roadgen.carla_weather_drives_sky(str(_carla_checkout(tmp_path, version))) is drives
+
+
+def test_carla_weather_drives_no_sky_in_a_checkout_without_the_plugin(tmp_path):
+    assert roadgen.carla_weather_drives_sky(str(tmp_path)) is False
+
+
+def _fake_editor(monkeypatch):
+    import roadgen.sky
+
+    seen = {}
+
+    def run(editor, uproject, script, environment, log=None, arguments=()):
+        seen.update(environment)
+        return ["LogPython: Warning: roadgen-sky: saved True", "Python script executed successfully"], 0, True
+
+    monkeypatch.setattr(roadgen.sky, "run_editor_script", run)
+    monkeypatch.setattr(roadgen.sky, "editor_paths", lambda carla, engine, error: ("editor", "uproject"))
+    return seen
+
+
+@pytest.mark.parametrize("version, sky", [("1.0", "weather"), ("0.10.0", "daylight")])
+def test_carla_sky_picks_the_weather_rig_by_the_carla_version(tmp_path, monkeypatch, version, sky):
+    seen = _fake_editor(monkeypatch)
+    roadgen.carla_sky(str(_carla_checkout(tmp_path, version)), "Pkg", "Town", engine="engine")
+    assert seen["ROADGEN_SKY"] == sky
+    assert seen["ROADGEN_LEVEL"] == "/Game/Pkg/Maps/Town/Town"
+
+
+@pytest.mark.parametrize("weather, sky", [(True, "weather"), (False, "daylight")])
+def test_carla_sky_takes_the_sky_it_is_told(tmp_path, monkeypatch, weather, sky):
+    seen = _fake_editor(monkeypatch)
+    roadgen.carla_sky(str(_carla_checkout(tmp_path, "0.10.0" if weather else "1.0")), "Pkg", "Town", engine="engine", weather=weather)
+    assert seen["ROADGEN_SKY"] == sky
+
+
+def test_the_weather_sky_takes_out_every_light_the_weather_does_not_move():
+    import roadgen.sky
+
+    with open(roadgen.sky.EDITOR_SCRIPT, encoding="utf-8") as file:
+        text = file.read()
+    assert "/Game/Carla/Blueprints/LevelDesign/BP_Carla_Sky" in text
+    for name in ("DirectionalLight", "SkyLight", "SkyAtmosphere", "ExponentialHeightFog", "PostProcessVolume"):
+        assert '"%s"' % name in text
+
+
 def test_carla_water_reads_the_descriptors_slots_and_takes_overrides(tmp_path):
     import roadgen.water
 
@@ -2333,7 +2391,7 @@ def test_the_editor_side_sky_script_ships_with_the_package():
     with open(roadgen.sky.EDITOR_SCRIPT, encoding="utf-8") as file:
         text = file.read()
     # It reads the level and the sun from the environment the caller sets up.
-    for name in ("ROADGEN_LEVEL", "ROADGEN_SUN_ALTITUDE", "ROADGEN_SUN_AZIMUTH"):
+    for name in ("ROADGEN_LEVEL", "ROADGEN_SKY", "ROADGEN_SUN_ALTITUDE", "ROADGEN_SUN_AZIMUTH"):
         assert name in text
 
 
