@@ -18,7 +18,7 @@ use arrow::datatypes::{DataType, Field, Fields, Schema};
 
 use roadgen_core::geometry::{Curve3, Frame3, Point3, SamplingConfig, UnitVector3};
 use roadgen_core::map::{Lane, Map};
-use roadgen_core::semantics::{MapObject, MapObjectKind, ObjectGeometry, RoadMarking};
+use roadgen_core::semantics::{LaneType, MapObject, MapObjectKind, ObjectGeometry, RoadMarking};
 use roadgen_core::{IrRef, Relation, RoadId, Trace, ValidatedMap};
 
 use crate::columns;
@@ -169,7 +169,11 @@ fn lane_lines(map: &ValidatedMap, trace: &mut Trace) -> Result<Layer, ExportErro
     let mut colors = Vec::new();
     let mut styles = Vec::new();
 
-    for lane in map.lanes.iter() {
+    for lane in map
+        .lanes
+        .iter()
+        .filter(|lane| !map.is_connector_lane(&lane.id))
+    {
         for (edge, boundary, marking) in [
             (lane.left_edge, &lane.left_boundary, lane.left_marking),
             (lane.right_edge, &lane.right_boundary, lane.right_marking),
@@ -205,7 +209,7 @@ fn road_boundaries(map: &ValidatedMap, trace: &mut Trace) -> Result<Layer, Expor
     for road in map.roads.iter() {
         for section in 0..road.sections.len() {
             let lanes = map.lanes_of_section(&road.id, section);
-            for (edge, boundary) in outer_boundaries(&lanes) {
+            for (edge, boundary) in outer_boundaries(road.is_connector(), &lanes) {
                 link_edge(trace, &lanes, edge, &row_ref("road_boundary", rows.len()));
                 rows.push(vertices(boundary, config)?);
             }
@@ -431,20 +435,27 @@ pub fn objects_of<'a>(
         .filter(move |object| wanted(&object.kind))
 }
 
-/// The two edges of a cross-section: the leftmost and the rightmost, each with its
-/// edge index.
+/// The two edges of a cross-section that bound the road: the leftmost and the
+/// rightmost, each with its edge index.
 ///
 /// Found through the edge indices rather than by looking at each side's lanes,
 /// because a cross-section need not have lanes on both sides — a junction connector
-/// has one lane, and both of its boundaries are edges of the carriageway.
-pub fn outer_boundaries<'a>(lanes: &[&'a Lane]) -> Vec<(i32, &'a Curve3)> {
+/// has one lane, and both of its boundaries are edges of its cross-section.
+///
+/// A junction connector's edges are where a movement runs through the junction,
+/// which nothing on the ground marks, so only those a footway lies along — the
+/// pavement round a corner — bound the road there.
+pub fn outer_boundaries<'a>(connector: bool, lanes: &[&'a Lane]) -> Vec<(i32, &'a Curve3)> {
+    let bounds = |lane: &&&Lane| !connector || lane.lane_type == LaneType::Sidewalk;
     let leftmost = lanes
         .iter()
         .max_by_key(|lane| lane.left_edge)
+        .filter(bounds)
         .map(|lane| (lane.left_edge, &lane.left_boundary));
     let rightmost = lanes
         .iter()
         .min_by_key(|lane| lane.right_edge)
+        .filter(bounds)
         .map(|lane| (lane.right_edge, &lane.right_boundary));
     leftmost.into_iter().chain(rightmost).collect()
 }

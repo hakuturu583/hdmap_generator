@@ -435,3 +435,17 @@ fn inside(polygon: &[Point3], point: Point3) -> bool {
     }
     crossings % 2 == 1
 }
+
+#[test]
+fn nothing_is_drawn_through_a_junction_but_its_corners() {
+    // An OpenDRIVE document paints its connecting roads; ClipGT draws a junction as
+    // its outline, with no line, and no road edge, where a movement crosses it.
+    let map = scenarios::painted_junction();
+    let (_, trace) = roadgen_clipgt::to_layers_traced(&map, &ClipConfig::new("junction")).unwrap();
+    roadgen_integration_tests::assert_nothing_through_the_junction(
+        &map,
+        &trace,
+        "lane_line",
+        "road_boundary",
+    );
+}

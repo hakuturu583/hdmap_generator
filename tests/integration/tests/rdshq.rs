@@ -353,3 +353,17 @@ fn a_file_the_clip_no_longer_has_does_not_outlive_a_re_export() {
         .join("again.tar")
         .is_file());
 }
+
+#[test]
+fn nothing_is_drawn_through_a_junction_but_its_corners() {
+    // An OpenDRIVE document paints its connecting roads; an HD map has no line, and
+    // no road edge, where a movement crosses the junction.
+    let map = scenarios::painted_junction();
+    let (_, trace) = roadgen_rdshq::to_shards_traced(&map, &ClipConfig::new("junction")).unwrap();
+    roadgen_integration_tests::assert_nothing_through_the_junction(
+        &map,
+        &trace,
+        "lanelines",
+        "road_boundaries",
+    );
+}

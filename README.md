@@ -2345,8 +2345,8 @@ clip_id = m.export_clipgt("clips/", scenario="scenario.yaml")
 | Layer | What goes in it |
 | --- | --- |
 | `lane` | each drivable lane's two rails, in travel order |
-| `lane_line` | one row per painted cross-section edge, with its colour and style |
-| `road_boundary` | the outermost edge on each side of every cross-section |
+| `lane_line` | one row per painted cross-section edge, with its colour and style; none through a junction |
+| `road_boundary` | the outermost edge on each side of every cross-section; in a junction only a corner's pavement, since a movement's path is no edge on the ground |
 | `crosswalk`, `wait_line` | crossings and stop lines |
 | `traffic_light`, `traffic_sign` | position, orientation and category |
 | `intersection_area` | a junction's outline |
@@ -2440,8 +2440,8 @@ clip_id = m.export_rdshq("rds_hq/", scenario="scenario.yaml")
 ```
 rds_hq/
 ├── 3d_lanes/demo_town.tar             each drivable lane's centreline, in travel order
-├── 3d_lanelines/demo_town.tar         painted edges, with `colors` and `styles`
-├── 3d_road_boundaries/demo_town.tar   the outermost edge on each side of a cross-section
+├── 3d_lanelines/demo_town.tar         painted edges, with `colors` and `styles`, none through a junction
+├── 3d_road_boundaries/demo_town.tar   the outermost edge on each side of a cross-section, in a junction only a corner's
 ├── 3d_wait_lines/demo_town.tar        stop lines
 ├── 3d_crosswalks/demo_town.tar        crossings, as polygons
 ├── 3d_traffic_lights/demo_town.tar    boxes, with each light's IR id as `feature_id`
