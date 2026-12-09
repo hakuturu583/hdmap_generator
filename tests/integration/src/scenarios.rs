@@ -646,6 +646,29 @@ pub fn sidewalk_crossroads(handedness: TrafficHandedness) -> ValidatedMap {
     finish(builder)
 }
 
+/// The sidewalk crossroads of [`sidewalk_crossroads`] with a solid white line along
+/// every edge of its junction's connectors, as an OpenDRIVE document such as CARLA's
+/// paints the connecting roads it describes, though nothing is painted on the ground.
+pub fn painted_junction() -> ValidatedMap {
+    let mut map =
+        UnvalidatedMap::from_map(sidewalk_crossroads(TrafficHandedness::RightHand).into_map());
+    let connectors: Vec<RoadId> = map
+        .as_map()
+        .roads
+        .iter()
+        .filter(|road| road.is_connector())
+        .map(|road| road.id.clone())
+        .collect();
+    let paint = BoundaryMarking::new(RoadMarking::Solid, MarkingColor::White);
+    for lane in map.as_map_mut().lanes.iter_mut() {
+        if connectors.contains(&lane.road) {
+            lane.left_marking = paint;
+            lane.right_marking = paint;
+        }
+    }
+    map.validate().expect("painting a line changes no geometry")
+}
+
 /// The sidewalk crossroads of [`sidewalk_crossroads`] with a crosswalk across every
 /// arm at the mouth of the junction, and one more half way along the west arm.
 ///

@@ -11,8 +11,8 @@
 //! | layer             | shape      | from the IR                                     |
 //! |-------------------|------------|-------------------------------------------------|
 //! | `lanes`           | polyline   | each drivable lane's centreline, in travel order |
-//! | `lanelines`       | polyline   | each painted cross-section edge, with its colour and style |
-//! | `road_boundaries` | polyline   | the outermost edge on each side of a cross-section |
+//! | `lanelines`       | polyline   | each painted cross-section edge outside junctions, with its colour and style |
+//! | `road_boundaries` | polyline   | the outermost edge on each side of a cross-section; in a junction, a corner's footway edges only |
 //! | `wait_lines`      | polyline   | stop lines                                      |
 //! | `poles`           | polyline   | nothing: the IR models no poles                 |
 //! | `crosswalks`      | polygon    | crosswalk bands                                 |
@@ -26,8 +26,8 @@
 use std::collections::HashSet;
 
 use roadgen_clipgt::layers::{
-    band_polygon, clipgt_color, device_boxes, link_edge, objects_of, outer_boundaries, row_ref,
-    vertices, LIGHT_DIMENSIONS, SIGN_DIMENSIONS,
+    band_polygon, clipgt_color, device_boxes, link_edge, objects_of, outer_boundaries,
+    painted_lane, row_ref, vertices, LIGHT_DIMENSIONS, SIGN_DIMENSIONS,
 };
 use roadgen_core::geometry::{Curve3, Frame3, Point3};
 use roadgen_core::map::Lane;
@@ -110,11 +110,12 @@ pub type PaintedEdge<'a> = (&'a Lane, i32, &'a Curve3, BoundaryMarking);
 
 /// Every painted cross-section edge once, as ClipGT draws them: two lanes that meet
 /// at an edge share one line rather than stacking two. A kerb is a physical edge,
-/// written as a road boundary, not a line.
+/// written as a road boundary, not a line, and a junction connector's edges are
+/// left out ([`painted_lane`]).
 pub fn painted_edges(map: &ValidatedMap) -> Vec<PaintedEdge<'_>> {
     let mut seen = HashSet::new();
     let mut edges = Vec::new();
-    for lane in map.lanes.iter() {
+    for lane in map.lanes.iter().filter(|lane| painted_lane(map, lane)) {
         for (edge, boundary, marking) in [
             (lane.left_edge, &lane.left_boundary, lane.left_marking),
             (lane.right_edge, &lane.right_boundary, lane.right_marking),
@@ -153,7 +154,7 @@ fn road_boundaries(map: &ValidatedMap, trace: &mut Trace) -> Result<MapLayer, Ex
     for road in map.roads.iter() {
         for section in 0..road.sections.len() {
             let lanes = map.lanes_of_section(&road.id, section);
-            for (edge, boundary) in outer_boundaries(&lanes) {
+            for (edge, boundary) in outer_boundaries(road, &lanes) {
                 link_edge(trace, &lanes, edge, &layer.next_local());
                 layer
                     .labels
