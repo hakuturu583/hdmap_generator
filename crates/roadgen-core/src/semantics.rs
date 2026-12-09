@@ -357,6 +357,16 @@ impl BoundaryMarking {
     pub fn new(marking: RoadMarking, color: MarkingColor) -> Self {
         BoundaryMarking { marking, color }
     }
+
+    /// The marking as it is on the ground on a road through a junction: no paint,
+    /// since nothing is painted where a movement crosses a junction, whatever a
+    /// source document says, while a kerb is still a kerb.
+    pub fn through_junction(self) -> Self {
+        match self.marking {
+            RoadMarking::Curbstone => self,
+            _ => BoundaryMarking::new(RoadMarking::None, self.color),
+        }
+    }
 }
 
 impl Default for BoundaryMarking {
