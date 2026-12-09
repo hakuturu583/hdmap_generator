@@ -225,16 +225,19 @@ impl<'a> Builder<'a> {
                 (sample(&lane.left_boundary)?, sample(&lane.right_boundary)?)
             };
             let (left, right) = matched(left, right);
-            let ((left_edge, left_marking), (right_edge, right_marking)) = if reversed {
+            // Nothing is painted through a junction, whatever the source says.
+            let (lane_left, lane_right) = if map.is_connector_lane(&lane.id) {
                 (
-                    (lane.right_edge, lane.right_marking),
-                    (lane.left_edge, lane.left_marking),
+                    lane.left_marking.through_junction(),
+                    lane.right_marking.through_junction(),
                 )
             } else {
-                (
-                    (lane.left_edge, lane.left_marking),
-                    (lane.right_edge, lane.right_marking),
-                )
+                (lane.left_marking, lane.right_marking)
+            };
+            let ((left_edge, left_marking), (right_edge, right_marking)) = if reversed {
+                ((lane.right_edge, lane_right), (lane.left_edge, lane_left))
+            } else {
+                ((lane.left_edge, lane_left), (lane.right_edge, lane_right))
             };
             let (one_way, bidirectional) = users(lane.lane_type);
             let mut lanelet = Lanelet::new(

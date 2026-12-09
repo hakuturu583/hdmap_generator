@@ -660,6 +660,13 @@ impl<'a> Exporter<'a> {
                         (lane.left_edge, &lane.left_boundary, lane.left_marking),
                         (lane.right_edge, &lane.right_boundary, lane.right_marking),
                     ] {
+                        // A junction connector's bounds are virtual: Autoware, like
+                        // any HD map, has no line where a movement crosses a junction.
+                        let marking = if road.is_connector() {
+                            marking.through_junction()
+                        } else {
+                            marking
+                        };
                         match edges.iter().find(|(existing, _, _)| *existing == rank) {
                             None => edges.push((rank, curve, marking)),
                             Some((_, shared, _)) => {
