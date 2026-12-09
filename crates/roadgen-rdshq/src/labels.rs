@@ -26,8 +26,8 @@
 use std::collections::HashSet;
 
 use roadgen_clipgt::layers::{
-    band_polygon, clipgt_color, device_boxes, link_edge, objects_of, outer_boundaries,
-    painted_lane, row_ref, vertices, LIGHT_DIMENSIONS, SIGN_DIMENSIONS,
+    band_polygon, clipgt_color, device_boxes, link_edge, objects_of, outer_boundaries, row_ref,
+    vertices, LIGHT_DIMENSIONS, SIGN_DIMENSIONS,
 };
 use roadgen_core::geometry::{Curve3, Frame3, Point3};
 use roadgen_core::map::Lane;
@@ -111,11 +111,15 @@ pub type PaintedEdge<'a> = (&'a Lane, i32, &'a Curve3, BoundaryMarking);
 /// Every painted cross-section edge once, as ClipGT draws them: two lanes that meet
 /// at an edge share one line rather than stacking two. A kerb is a physical edge,
 /// written as a road boundary, not a line, and a junction connector's edges are
-/// left out ([`painted_lane`]).
+/// left out: an HD map has no line through a junction.
 pub fn painted_edges(map: &ValidatedMap) -> Vec<PaintedEdge<'_>> {
     let mut seen = HashSet::new();
     let mut edges = Vec::new();
-    for lane in map.lanes.iter().filter(|lane| painted_lane(map, lane)) {
+    for lane in map
+        .lanes
+        .iter()
+        .filter(|lane| !map.is_connector_lane(&lane.id))
+    {
         for (edge, boundary, marking) in [
             (lane.left_edge, &lane.left_boundary, lane.left_marking),
             (lane.right_edge, &lane.right_boundary, lane.right_marking),
@@ -154,7 +158,7 @@ fn road_boundaries(map: &ValidatedMap, trace: &mut Trace) -> Result<MapLayer, Ex
     for road in map.roads.iter() {
         for section in 0..road.sections.len() {
             let lanes = map.lanes_of_section(&road.id, section);
-            for (edge, boundary) in outer_boundaries(road, &lanes) {
+            for (edge, boundary) in outer_boundaries(road.is_connector(), &lanes) {
                 link_edge(trace, &lanes, edge, &layer.next_local());
                 layer
                     .labels

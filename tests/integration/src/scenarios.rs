@@ -652,16 +652,15 @@ pub fn sidewalk_crossroads(handedness: TrafficHandedness) -> ValidatedMap {
 pub fn painted_junction() -> ValidatedMap {
     let mut map =
         UnvalidatedMap::from_map(sidewalk_crossroads(TrafficHandedness::RightHand).into_map());
-    let connectors: Vec<RoadId> = map
+    let connector: Vec<bool> = map
         .as_map()
-        .roads
+        .lanes
         .iter()
-        .filter(|road| road.is_connector())
-        .map(|road| road.id.clone())
+        .map(|lane| map.as_map().is_connector_lane(&lane.id))
         .collect();
     let paint = BoundaryMarking::new(RoadMarking::Solid, MarkingColor::White);
-    for lane in map.as_map_mut().lanes.iter_mut() {
-        if connectors.contains(&lane.road) {
+    for (lane, connector) in map.as_map_mut().lanes.iter_mut().zip(connector) {
+        if connector {
             lane.left_marking = paint;
             lane.right_marking = paint;
         }

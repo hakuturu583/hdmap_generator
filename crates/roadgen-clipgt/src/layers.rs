@@ -17,7 +17,7 @@ use arrow::array::{Array, ArrayRef, RecordBatch, StructArray};
 use arrow::datatypes::{DataType, Field, Fields, Schema};
 
 use roadgen_core::geometry::{Curve3, Frame3, Point3, SamplingConfig, UnitVector3};
-use roadgen_core::map::{Lane, Map, Road};
+use roadgen_core::map::{Lane, Map};
 use roadgen_core::semantics::{LaneType, MapObject, MapObjectKind, ObjectGeometry, RoadMarking};
 use roadgen_core::{IrRef, Relation, RoadId, Trace, ValidatedMap};
 
@@ -169,7 +169,11 @@ fn lane_lines(map: &ValidatedMap, trace: &mut Trace) -> Result<Layer, ExportErro
     let mut colors = Vec::new();
     let mut styles = Vec::new();
 
-    for lane in map.lanes.iter().filter(|lane| painted_lane(map, lane)) {
+    for lane in map
+        .lanes
+        .iter()
+        .filter(|lane| !map.is_connector_lane(&lane.id))
+    {
         for (edge, boundary, marking) in [
             (lane.left_edge, &lane.left_boundary, lane.left_marking),
             (lane.right_edge, &lane.right_boundary, lane.right_marking),
@@ -205,7 +209,7 @@ fn road_boundaries(map: &ValidatedMap, trace: &mut Trace) -> Result<Layer, Expor
     for road in map.roads.iter() {
         for section in 0..road.sections.len() {
             let lanes = map.lanes_of_section(&road.id, section);
-            for (edge, boundary) in outer_boundaries(road, &lanes) {
+            for (edge, boundary) in outer_boundaries(road.is_connector(), &lanes) {
                 link_edge(trace, &lanes, edge, &row_ref("road_boundary", rows.len()));
                 rows.push(vertices(boundary, config)?);
             }
@@ -441,28 +445,19 @@ pub fn objects_of<'a>(
 /// A junction connector's edges are where a movement runs through the junction,
 /// which nothing on the ground marks, so only those a footway lies along — the
 /// pavement round a corner — bound the road there.
-pub fn outer_boundaries<'a>(road: &Road, lanes: &[&'a Lane]) -> Vec<(i32, &'a Curve3)> {
+pub fn outer_boundaries<'a>(connector: bool, lanes: &[&'a Lane]) -> Vec<(i32, &'a Curve3)> {
+    let bounds = |lane: &&&Lane| !connector || lane.lane_type == LaneType::Sidewalk;
     let leftmost = lanes
         .iter()
         .max_by_key(|lane| lane.left_edge)
-        .map(|lane| (*lane, lane.left_edge, &lane.left_boundary));
+        .filter(bounds)
+        .map(|lane| (lane.left_edge, &lane.left_boundary));
     let rightmost = lanes
         .iter()
         .min_by_key(|lane| lane.right_edge)
-        .map(|lane| (*lane, lane.right_edge, &lane.right_boundary));
-    leftmost
-        .into_iter()
-        .chain(rightmost)
-        .filter(|(lane, ..)| !road.is_connector() || lane.lane_type == LaneType::Sidewalk)
-        .map(|(_, edge, boundary)| (edge, boundary))
-        .collect()
-}
-
-/// Whether a lane's painted edges are lines on the ground: not on a junction
-/// connector, whose markings an HD map leaves out, since nothing is painted
-/// through a junction.
-pub fn painted_lane(map: &ValidatedMap, lane: &Lane) -> bool {
-    !map.road(&lane.road).is_some_and(|road| road.is_connector())
+        .filter(bounds)
+        .map(|lane| (lane.right_edge, &lane.right_boundary));
+    leftmost.into_iter().chain(rightmost).collect()
 }
 
 /// A row's name in the trace: `<layer>:<row>`.

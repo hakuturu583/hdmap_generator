@@ -354,49 +354,16 @@ fn a_file_the_clip_no_longer_has_does_not_outlive_a_re_export() {
         .is_file());
 }
 
-/// Which of a map's lanes the trace links to a row of `layer`, split into a junction
-/// connector's footway lanes (a corner's pavement) and its other lanes.
-fn junction_lanes_in(
-    map: &ValidatedMap,
-    trace: &roadgen_core::Trace,
-    layer: &str,
-) -> (usize, usize) {
-    let prefix = format!("{layer}:");
-    let (mut footway, mut other) = (0, 0);
-    for link in trace
-        .links
-        .iter()
-        .filter(|link| link.local.starts_with(&prefix))
-    {
-        let roadgen_core::IrRef::Lane(id) = &link.ir else {
-            continue;
-        };
-        let lane = map.lane(id).expect("a traced lane is the map's");
-        if !map.is_connector_lane(id) {
-            continue;
-        }
-        if lane.lane_type == LaneType::Sidewalk {
-            footway += 1;
-        } else {
-            other += 1;
-        }
-    }
-    (footway, other)
-}
-
 #[test]
 fn nothing_is_drawn_through_a_junction_but_its_corners() {
     // An OpenDRIVE document paints its connecting roads; an HD map has no line, and
     // no road edge, where a movement crosses the junction.
     let map = scenarios::painted_junction();
     let (_, trace) = roadgen_rdshq::to_shards_traced(&map, &ClipConfig::new("junction")).unwrap();
-    assert_eq!(junction_lanes_in(&map, &trace, "lanelines"), (0, 0));
-    let (corners, paths) = junction_lanes_in(&map, &trace, "road_boundaries");
-    assert_eq!(paths, 0, "a movement's edge is a road boundary");
-    assert!(corners > 0, "a corner's pavement lost its edge");
-    // The arms keep theirs.
-    assert!(trace
-        .links
-        .iter()
-        .any(|link| link.local.starts_with("lanelines:")));
+    roadgen_integration_tests::assert_nothing_through_the_junction(
+        &map,
+        &trace,
+        "lanelines",
+        "road_boundaries",
+    );
 }

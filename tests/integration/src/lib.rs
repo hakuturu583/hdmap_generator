@@ -64,6 +64,52 @@ pub fn write_clip(
     (directory, clip)
 }
 
+/// Checks a ClipGT or RDS-HQ export of a junction against what an HD map has there:
+/// no `lines` row and no `boundaries` row traced to a lane of a junction connector,
+/// except the edge of a corner's pavement, and the arms' lines still written.
+pub fn assert_nothing_through_the_junction(
+    map: &ValidatedMap,
+    trace: &roadgen_core::Trace,
+    lines: &str,
+    boundaries: &str,
+) {
+    use roadgen_core::semantics::LaneType;
+    use roadgen_core::IrRef;
+    // The connector lanes `layer`'s rows are traced to, as (footway, other).
+    let junction_lanes = |layer: &str| {
+        let prefix = format!("{layer}:");
+        let (mut footway, mut other) = (0, 0);
+        for link in trace
+            .links
+            .iter()
+            .filter(|link| link.local.starts_with(&prefix))
+        {
+            let IrRef::Lane(id) = &link.ir else { continue };
+            let lane = map.lane(id).expect("a traced lane is the map's");
+            if !map.road(&lane.road).is_some_and(|road| road.is_connector()) {
+                continue;
+            }
+            if lane.lane_type == LaneType::Sidewalk {
+                footway += 1;
+            } else {
+                other += 1;
+            }
+        }
+        (footway, other)
+    };
+    assert_eq!(junction_lanes(lines), (0, 0), "a line through the junction");
+    let (corners, paths) = junction_lanes(boundaries);
+    assert_eq!(paths, 0, "a movement's edge is a road boundary");
+    assert!(corners > 0, "a corner's pavement lost its edge");
+    assert!(
+        trace
+            .links
+            .iter()
+            .any(|link| link.local.starts_with(&format!("{lines}:"))),
+        "the arms lost their lines"
+    );
+}
+
 /// Exports a GPUDrive scene and reads it back through the data model, which is how a
 /// consumer that knows the format reads it.
 pub fn read_scene(
